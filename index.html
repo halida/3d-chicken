@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>迷宫小鸡大作战</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="gameCanvas" aria-label="第一人称迷宫游戏画布"></canvas>
+
+  <div id="hud" class="hud" aria-live="polite">
+    <div class="hud-card">时间：<span id="timeValue">60.0</span>s</div>
+    <div class="hud-card">得分：<span id="scoreValue">0</span></div>
+    <div class="hud-help">WASD 移动 · 方向键/鼠标转向 · 靠近小鸡得分</div>
+  </div>
+
+  <div id="startOverlay" class="overlay">
+    <section class="panel">
+      <p class="eyebrow">60 秒挑战</p>
+      <h1>迷宫小鸡大作战</h1>
+      <p>第一人称探索随机迷宫，在倒计时结束前吃掉尽量多会乱跑的小鸡。</p>
+      <ul>
+        <li>W / S 前进后退，A / D 左右平移</li>
+        <li>方向键或鼠标左右转向</li>
+        <li>靠近小鸡即可吃掉并加 1 分</li>
+      </ul>
+      <button id="startButton" type="button">开始游戏</button>
+    </section>
+  </div>
+
+  <div id="endOverlay" class="overlay hidden">
+    <section class="panel">
+      <p class="eyebrow">时间到！</p>
+      <h2>你吃掉了 <span id="finalScore">0</span> 只小鸡</h2>
+      <p>每一局都会生成新的迷宫，再试一次刷新纪录吧。</p>
+      <button id="restartButton" type="button">重新开始</button>
+    </section>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
