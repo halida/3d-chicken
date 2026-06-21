@@ -21,12 +21,14 @@
   var CATCH_RADIUS = 0.55;
   var MINIMAP_SIZE = 190;
   var MINIMAP_PADDING = 18;
+  var WALL_TEXTURE_SIZE = 64;
 
   var maze = [];
   var chickens = [];
   var catchEffects = [];
   var pathCells = [];
   var depthBuffer = [];
+  var wallTexture = null;
   var keys = {};
   var gameState = "start";
   var score = 0;
@@ -48,6 +50,62 @@
     canvas.height = Math.floor(window.innerHeight * scale);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     depthBuffer = new Array(Math.ceil(window.innerWidth / RAY_STRIDE) + 2);
+  }
+
+  function createWallTexture() {
+    var texture = document.createElement("canvas");
+    var textureCtx = texture.getContext("2d");
+    var brickWidth = 32;
+    var brickHeight = 16;
+
+    texture.width = WALL_TEXTURE_SIZE;
+    texture.height = WALL_TEXTURE_SIZE;
+
+    textureCtx.fillStyle = "#5f3b25";
+    textureCtx.fillRect(0, 0, WALL_TEXTURE_SIZE, WALL_TEXTURE_SIZE);
+
+    for (var y = 0; y < WALL_TEXTURE_SIZE; y += brickHeight) {
+      var offset = Math.floor(y / brickHeight) % 2 === 0 ? 0 : brickWidth / 2;
+
+      for (var x = -offset; x < WALL_TEXTURE_SIZE; x += brickWidth) {
+        var shade = 102 + ((x + y * 3 + WALL_TEXTURE_SIZE) % 34);
+        var red = shade;
+        var green = Math.floor(shade * 0.62);
+        var blue = Math.floor(shade * 0.38);
+
+        textureCtx.fillStyle = "rgb(" + red + "," + green + "," + blue + ")";
+        textureCtx.fillRect(x + 1, y + 1, brickWidth - 2, brickHeight - 2);
+
+        textureCtx.fillStyle = "rgba(255, 255, 255, 0.08)";
+        textureCtx.fillRect(x + 2, y + 2, brickWidth - 4, 2);
+
+        textureCtx.fillStyle = "rgba(0, 0, 0, 0.16)";
+        textureCtx.fillRect(x + 2, y + brickHeight - 3, brickWidth - 4, 2);
+      }
+    }
+
+    textureCtx.strokeStyle = "rgba(48, 31, 20, 0.72)";
+    textureCtx.lineWidth = 1;
+
+    for (var gridY = 0; gridY <= WALL_TEXTURE_SIZE; gridY += brickHeight) {
+      textureCtx.beginPath();
+      textureCtx.moveTo(0, gridY + 0.5);
+      textureCtx.lineTo(WALL_TEXTURE_SIZE, gridY + 0.5);
+      textureCtx.stroke();
+    }
+
+    for (var rowY = 0; rowY < WALL_TEXTURE_SIZE; rowY += brickHeight) {
+      var jointOffset = Math.floor(rowY / brickHeight) % 2 === 0 ? brickWidth : brickWidth / 2;
+
+      for (var jointX = jointOffset; jointX < WALL_TEXTURE_SIZE; jointX += brickWidth) {
+        textureCtx.beginPath();
+        textureCtx.moveTo(jointX + 0.5, rowY + 0.5);
+        textureCtx.lineTo(jointX + 0.5, rowY + brickHeight + 0.5);
+        textureCtx.stroke();
+      }
+    }
+
+    wallTexture = texture;
   }
 
   function shuffle(items) {
@@ -459,17 +517,50 @@
       var top = (height - wallHeight) / 2;
       var brightness = Math.max(0.18, 1 - correctedDistance / MAX_RAY_DISTANCE);
       var sideShade = hit.axis === "x" ? 0.82 : 1;
-      var shade = Math.floor(155 * brightness * sideShade);
-      var green = Math.floor(125 * brightness * sideShade);
-      var blue = Math.floor(85 * brightness * sideShade);
 
       depthBuffer[column] = correctedDistance;
-      ctx.fillStyle = "rgb(" + shade + "," + green + "," + blue + ")";
-      ctx.fillRect(screenX, top, RAY_STRIDE + 1, wallHeight);
+
+      if (wallTexture) {
+        drawTexturedWallColumn(screenX, top, wallHeight, hit.textureX, brightness, sideShade);
+      } else {
+        drawPlainWallColumn(screenX, top, wallHeight, brightness, sideShade);
+      }
 
       ctx.fillStyle = "rgba(255, 255, 255, " + Math.max(0, 0.08 * brightness) + ")";
       ctx.fillRect(screenX, top, RAY_STRIDE + 1, 2);
     }
+  }
+
+  function drawPlainWallColumn(screenX, top, wallHeight, brightness, sideShade) {
+    var shade = Math.floor(155 * brightness * sideShade);
+    var green = Math.floor(125 * brightness * sideShade);
+    var blue = Math.floor(85 * brightness * sideShade);
+
+    ctx.fillStyle = "rgb(" + shade + "," + green + "," + blue + ")";
+    ctx.fillRect(screenX, top, RAY_STRIDE + 1, wallHeight);
+  }
+
+  function drawTexturedWallColumn(screenX, top, wallHeight, textureX, brightness, sideShade) {
+    var sourceX = Math.floor(textureX * wallTexture.width);
+    var shadeAlpha = 1 - brightness * sideShade;
+
+    sourceX = Math.max(0, Math.min(wallTexture.width - 1, sourceX));
+    shadeAlpha = Math.max(0, Math.min(0.82, shadeAlpha));
+
+    ctx.drawImage(
+      wallTexture,
+      sourceX,
+      0,
+      1,
+      wallTexture.height,
+      screenX,
+      top,
+      RAY_STRIDE + 1,
+      wallHeight
+    );
+
+    ctx.fillStyle = "rgba(0, 0, 0, " + shadeAlpha + ")";
+    ctx.fillRect(screenX, top, RAY_STRIDE + 1, wallHeight);
   }
 
   function castRay(angle) {
@@ -485,9 +576,17 @@
       var cellY = Math.floor(rayY);
 
       if (isWall(cellX, cellY)) {
+        var axis = cellX !== previousCellX ? "x" : "y";
+        var textureX = axis === "x" ? rayY - Math.floor(rayY) : rayX - Math.floor(rayX);
+
+        if ((axis === "x" && cos > 0) || (axis === "y" && sin < 0)) {
+          textureX = 1 - textureX;
+        }
+
         return {
           distance: rayDistance,
-          axis: cellX !== previousCellX ? "x" : "y"
+          axis: axis,
+          textureX: textureX
         };
       }
 
@@ -495,7 +594,7 @@
       previousCellY = cellY;
     }
 
-    return { distance: MAX_RAY_DISTANCE, axis: "y" };
+    return { distance: MAX_RAY_DISTANCE, axis: "y", textureX: 0 };
   }
 
   function renderChickens(width, height) {
@@ -781,6 +880,7 @@
   restartButton.addEventListener("click", startGame);
 
   resizeCanvas();
+  createWallTexture();
   generateMaze();
   resetPlayer();
   spawnChickens();
